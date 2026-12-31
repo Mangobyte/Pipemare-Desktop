@@ -7,6 +7,7 @@
             overflow: hidden;
             background: #111;
             position:relative;
+            text-align: center;
         }
 
         canvas {
@@ -17,6 +18,10 @@
             left:0px;
         }
     </style>
+
+    <script src="src/script/sprite.js"></script>
+    <script src="src/script/audio.js"></script>
+    <script src="src/script/font.js"></script>
 </head>
 <body>
 
@@ -39,58 +44,6 @@ let width = window.innerWidth;
 let height = window.innerHeight;
 
 
-const sfx = {
-    pipe:{
-        move:[
-            new Audio('src/sound/door_hatch_squeak_open_01.wav'),
-            new Audio('src/sound/door_hatch_squeak_open_02.wav'),
-            new Audio('src/sound/door_hatch_squeak_open_03.wav'),
-            new Audio('src/sound/door_hatch_squeak_open_01.wav'),
-            new Audio('src/sound/door_hatch_squeak_open_02.wav'),
-            new Audio('src/sound/door_hatch_squeak_open_03.wav')
-        ]
-    }
-}
-
-function play_random_sound(sfx_list){
-    const a = sfx_list[Math.floor(Math.random()*sfx_list.length)];
-    a.preservesPitch = false;
-    a.volume = 0.10 + Math.random()*0.05;
-    a.playbackRate = 0.85 + Math.random()*0.3;
-    a.play();
-}
-
-//const audio = new Audio('sound/background_loop.mp3');
-//audio.loop = true;
-
-
-const audioCtx = new AudioContext();
-const gainNode = audioCtx.createGain();
-gainNode.connect(audioCtx.destination);
-
-let source;
-
-async function playSeamlessLoop(url) {
-  const response = await fetch(url);
-  const arrayBuffer = await response.arrayBuffer();
-  const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
-  const now = audioCtx.currentTime;
-    const fadeDuration = 25;
-    gainNode.gain.setValueAtTime(0.001, now);
-    gainNode.gain.exponentialRampToValueAtTime(0.15, now + fadeDuration);
-    //gainNode.gain.linearRampToValueAtTime(0.2, now + fadeDuration);
-
-  source = audioCtx.createBufferSource();
-  source.buffer = audioBuffer;
-  source.loop = true;
-  
-  // Optional: loop only a specific section (in seconds)
-  // source.loopStart = 1.5;
-  // source.loopEnd = 4.0;
-
-  source.connect(gainNode);
-  source.start(0);
-}
 
 
 
@@ -117,50 +70,6 @@ function distance(a, b){
     return Math.sqrt((a[0]-b[0])*(a[0]-b[0]) + (a[1]-b[1])*(a[1]-b[1]));
 }
 
-
-
-function asyncImageLoad(parent_sprite, i){
-    const img = new Image(60,60);
-    img.onload = () => {
-        parent_sprite.frames.push(img);
-        asyncImageLoad(parent_sprite, i+1);
-    }
-    img.onerror = (event) => {
-        event.stopPropagation();
-        event.preventDefault();
-        if(parent_sprite.frames.length > 0) parent_sprite.ready = true;
-        console.error('Image failed to load');
-    };
-    try{
-        img.src = parent_sprite.path+i;
-    } catch(e){
-        //caught
-    }
-}
-
-class Sprite{
-    constructor(path){
-        this.path = path;
-        this.frames = [];
-        this.framerate = 1/15;
-        this.ready = false;
-
-        // construct elements
-        asyncImageLoad(this,0);
-        /*for(let i = 0; i < frame_count; i++){
-            let img = new Image();
-            img.
-            img.src = path+i;
-            this.frames.push(img);
-        }*/
-    }
-
-    frame_at(time, loop){
-        if(this.frames.length == 1) return this.frames[0];
-        else if(!loop && time > this.frames.length*this.framerate) return this.frames[this.frames.length-1];
-        else return this.frames[Math.floor(time/this.framerate)%this.frames.length];
-    }
-}
 
 const pipe_type_names = ['straight','elbow','tee','cross'];
 const color_names = ['plain','crimson','turquoise','amber','violet','shadow'];
@@ -648,6 +557,6 @@ window.addEventListener("gamepaddisconnected", (e) => {
 
 </script>
 
-<script src="src/script/cursor.js"></script>
+    <script src="src/script/cursor.js"></script>
 </body>
 </html>
