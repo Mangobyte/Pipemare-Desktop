@@ -11,7 +11,7 @@ async function loadCustomFont() {
   document.fonts.add(font);
 
   // Apply it to an element (or use it on an HTML5 <canvas>)
-  document.body.style.fontFamily = "'Black-Chancery', sans-serif";
+  //document.body.style.fontFamily = "'Black-Chancery', sans-serif";
 }
 
 loadCustomFont();
