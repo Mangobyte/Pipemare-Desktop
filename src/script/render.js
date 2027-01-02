@@ -43,8 +43,8 @@ class RenderScene {
     }
 
     render(rnd){
-
-        rnd.ctx.get('background').clearRect(0, 0, window.innerWidth, window.innerHeight);
+        rnd.ctx.get('background').fillStyle = '#012';
+        rnd.ctx.get('background').fillRect(0, 0, window.innerWidth, window.innerHeight);
         rnd.ctx.get('midground').clearRect(0, 0, window.innerWidth, window.innerHeight);
         rnd.ctx.get('foreground').clearRect(0, 0, window.innerWidth, window.innerHeight);
         rnd.ctx.get('interface').clearRect(0, 0, window.innerWidth, window.innerHeight);
