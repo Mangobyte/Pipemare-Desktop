@@ -20,52 +20,27 @@
         }
     </style>
 
-    <script src="src/script/render_old.js"></script>
-    <script src="src/script/sprite.js"></script>
-    <script src="src/script/audio.js"></script>
-    <script src="src/script/font.js"></script>
 </head>
 <body>
-
-<canvas id="backgroundCanvas" style="z-index: 0;"></canvas>
-<canvas id="gameCanvas"style="z-index: 1;"></canvas>
+<!--<script src="src/script/render_old.js"></script>-->
+<script src="src/script/render.js"></script>
+<script src="src/script/sprite.js"></script>
+<script src="src/script/audio.js"></script>
+<script src="src/script/font.js"></script>
 
 <script>
-const canvas = document.getElementById("gameCanvas");
-const ctx = canvas.getContext("2d");
-ctx.imageSmoothingEnabled = false;
-
-const background = document.getElementById("backgroundCanvas");
-const bgctx = background.getContext("2d");
+const renderer = new Renderer();
+const scene = {
+    game : new RenderScene()
+}
+renderer.activeScene = scene.game;
 
 const mouse_position = {x:0,y:0};
 let mouse_highlight;
 
-// Canvas dimensions
-let width = window.innerWidth;
-let height = window.innerHeight;
 
+window.addEventListener("resize", renderer.handleResize);
 
-
-
-
-function resize() {
-    width = canvas.width = background.width = Math.round(window.innerWidth);
-    height = canvas.height = background.height = Math.round(window.innerHeight);
-
-}
-
-window.addEventListener("resize", resize);
-
-resize();
-
-window.addEventListener("error", (event) => {
-  if (event.target.tagName === "IMG") {
-    console.warn("Broken image detected:", event.target.src);
-    // Optional: Swap in a fallback image
-    // event.target.src = "fallback.png";
-  }
-}, true); // <-- 'true' enables capture phase
 
 function distance(a, b){
     //a[x,y], b[x,y];
@@ -131,9 +106,10 @@ class Scramble{
     }
 }
 
-class GridPipe {
+class GridPipe extends RenderObject{
     constructor(column, row, type){
-        this.id = 'gridpipe'+column+'.'+row;
+        super();
+        //this.id = 'gridpipe'+column+'.'+row;
         this.column = column;
         this.row = row;
         this.type = type;
@@ -159,7 +135,7 @@ class GridPipe {
         return this.type.sprites[this.color];
     }
 
-    calculateFluid(){
+    predict(rnd){
         if(this.is_fluid_source) return;
 
         this.neighbors = [];
@@ -190,13 +166,49 @@ class GridPipe {
         }
     }
 
-    updateFluid(dt){
-        this.animation_offset += dt;
+    update(rnd){
+        this.animation_offset += rnd.dt;
         if(this.is_fluid_source) return;
         for(let [index,item] of this.calculated_fluid.entries()){
             if(this.fluid[index] != item) this.animation_offset = 0;
             this.fluid[index] = item;
         }
+    }
+
+    render(rnd){
+        if(!this.sprite.ready) return;
+        rnd.ctx.get('foreground').save();
+        rnd.ctx.get('foreground').translate((this.column+1)*gridscale, (this.row+1)*gridscale);
+        rnd.ctx.get('foreground').rotate((this.orientation * 90 * Math.PI) / 180);
+        //ctx.filter = 'hue-rotate(120deg)'; // accepts deg, rad, grad, or turn
+        
+        rnd.ctx.get('foreground').drawImage(
+            this.sprite.frame_at(this.animation_offset, false), 
+            //pipe.sprite.frames[0],
+            Math.round(gridscale*-0.5),
+            Math.round(gridscale*-0.5),
+            gridscale,
+            gridscale);
+
+        if(mouse_highlight == this.id && this.type.highlights[0].ready){
+            rnd.ctx.get('foreground').drawImage(
+            this.type.highlights[0].frame_at(this.animation_offset, false), 
+            //pipe.sprite.frames[0],
+            Math.round(gridscale*-0.5),
+            Math.round(gridscale*-0.5),
+            gridscale,
+            gridscale);
+        }
+        rnd.ctx.get('foreground').restore();
+        this.drawglow(rnd,
+            this.center[0]+gridscale*0.5,
+            this.center[1]+gridscale*0.5,
+            150,
+            color_values[this.color][0],
+            color_values[this.color][1],
+            color_values[this.color][2], 
+            this.color == 0 ? 0.5 : this.fluid[this.color-1]/1000
+        );
     }
 
     // 0,1,2,3 for North, East, South, West
@@ -209,6 +221,22 @@ class GridPipe {
         let neighbor = pipe_grid.columns[neighbor_column].cells[neighbor_row];
         if(!neighbor.type.connect[((6+(direction - (neighbor.orientation)))%4)]) return false; //check the neighbor connects back
         return neighbor;
+    }
+
+    drawglow(rnd, x, y, radius, r, g, b, v) {
+      // 1. Define the radial gradient (inner circle -> outer circle)
+      const gradient = rnd.ctx.get('midground').createRadialGradient(x, y, 0, x, y, radius);
+      
+      // 2. Add color stops using the same RGB values so it doesn't fade through gray/black
+      gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${v*0.25})`);   // Solid center
+      gradient.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${v*0.05})`); // Mid fade
+      gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);   // Fully transparent edge
+
+      // 3. Draw the circle filled with the gradient
+      rnd.ctx.get('midground').beginPath();
+      rnd.ctx.get('midground').arc(x, y, radius, 0, Math.PI * 2);
+      rnd.ctx.get('midground').fillStyle = gradient;
+      rnd.ctx.get('midground').fill();
     }
 
 }
@@ -302,7 +330,7 @@ const pipe_grid = {columns:[]};
 const pipes = [];
 const transients = [];
 const gridscale = 60;
-const gridsize = [Math.floor(width/gridscale)-1,Math.floor(height/gridscale)-1];
+const gridsize = [Math.floor(window.innerWidth/gridscale)-1,Math.floor(window.innerHeight/gridscale)-1];
 
 for(let i = 0; i < gridsize[0]; i++){
     let new_column = {id:i,cells:[]};
@@ -312,24 +340,23 @@ for(let i = 0; i < gridsize[0]; i++){
             j,
             pipe_types[Math.floor(Math.random()*pipe_types.length)]
         );
+        scene.game.addRenderObject(new_cell)
         new_column.cells.push(new_cell);
         pipes.push(new_cell);
     }
     pipe_grid.columns.push(new_column);
 }
 
-/*pipes[0].is_fluid_source = true;
-pipes[0].fluid[0] = 1000;
-
-pipes[gridsize[0]*gridsize[1]-1].is_fluid_source = true;
-pipes[gridsize[0]*gridsize[1]-1].fluid[1] = 1000;*/
 
 
 
 
 
 
-
+function loop(timestamp){
+    renderer.loop(timestamp);
+    requestAnimationFrame(loop);
+}
 
 
 // Start loop
@@ -337,11 +364,11 @@ requestAnimationFrame(loop);
 
 
 window.addEventListener("mousemove", (e) => {
-    let rect = canvas.getBoundingClientRect();
+    let rect = renderer.canvas.get('background').getBoundingClientRect();
   
       // Calculate scale factors in case CSS resizes the canvas
-      let scaleX = canvas.width / rect.width;
-      let scaleY = canvas.height / rect.height;
+      let scaleX = window.innerWidth / rect.width;
+      let scaleY = window.innerHeight / rect.height;
 
     mouse_position.x = (event.clientX - rect.left) * scaleX;
     mouse_position.y = (event.clientY - rect.top) * scaleY;
@@ -369,7 +396,7 @@ window.addEventListener("click", (e) => {
 
 })
 
-const player_starting_positions = [[100,100],[width-100,height-100],[width-100,100],[100,height-100]];
+const player_starting_positions = [[100,100],[window.innerWidth-100,window.innerHeight-100],[window.innerWidth-100,100],[100,window.innerHeight-100]];
 const player_colors = ['#c00','#00c','#a80','#c0c'];
 const player_home = [pipes[0],pipes[gridsize[0]*gridsize[1]-1],pipes[(gridsize[0]-1)*gridsize[1]],pipes[gridsize[1]-1]];
 
@@ -403,6 +430,62 @@ window.addEventListener("gamepadconnected", (e) => {
     spin_cooldown: 0
 })
 });
+
+
+class Player extends RenderObject {
+    constructor(controller_index){
+        super();
+        this.number = players.list.length;
+        this.x = player_starting_positions[players.list.length][0];
+        this.y = player_starting_positions[players.list.length][1];
+        this.width = 20;
+        this.height = 20;
+        this.speed = 400;
+        this.controller = controller_index;
+        this.connected = true;
+        this.spin_cooldown = 0;
+    }   
+    update(rnd){
+        if(!this.connected) return;
+        let controller = navigator.getGamepads()[this.controller];
+        if(controller == null) return;
+
+
+        this.spin_cooldown = Math.max(0, this.spin_cooldown-rnd.dt);
+
+        if(controller.buttons[6].pressed && controller.buttons[7].pressed){
+        // grab things
+        } else if(controller.buttons[6].value > 0.2 && this.spin_cooldown === 0){
+            // left trigger
+            spinPipe(this.x,this.y,-1);
+            this.spin_cooldown = 0.2;
+        } else if(controller.buttons[7].value > 0.2 && this.spin_cooldown === 0){
+            // right trigger
+            spinPipe(this.x,this.y,1);
+            this.spin_cooldown = 0.2;
+        }
+
+
+
+        if(Math.abs(controller.axes[0]) + Math.abs(controller.axes[1]) < 0.1) return;
+        this.x += this.speed * rnd.dt * controller.axes[0] * controller.axes[0] * controller.axes[0] ;        
+        this.y += this.speed * rnd.dt * controller.axes[1] * controller.axes[1] * controller.axes[1] ;
+
+        if (this.x > width) {
+            this.x = -this.width;
+        }
+    }
+    render(rnd){
+        if(!this.connected) return;
+        rnd.ctx.get('interface').fillStyle = player_colors[this.number];
+        rnd.ctx.get('interface').fillRect(
+            this.x,
+            this.y,
+            this.width,
+            this.height
+        );
+    }
+}
 
 window.addEventListener("gamepaddisconnected", (e) => {
   const gp = navigator.getGamepads()[e.gamepad.index];

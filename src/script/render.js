@@ -26,9 +26,11 @@ class RenderScene {
         this.renderObjects = new Map();
         this.pendingAdds = new Map();
         this.pendingRemovals = new Map();
+
     }
 
     predict(rnd){
+        this.applyChanges();
         for (const obj of this.renderObjects.values()) {
             obj.predict(rnd);
         }
@@ -41,7 +43,12 @@ class RenderScene {
     }
 
     render(rnd){
-        for (const obj of this.renderObjects.values()) {
+
+        rnd.ctx.get('background').clearRect(0, 0, window.innerWidth, window.innerHeight);
+        rnd.ctx.get('midground').clearRect(0, 0, window.innerWidth, window.innerHeight);
+        rnd.ctx.get('foreground').clearRect(0, 0, window.innerWidth, window.innerHeight);
+        rnd.ctx.get('interface').clearRect(0, 0, window.innerWidth, window.innerHeight);
+        for (const [id, obj] of this.renderObjects) {
             obj.render(rnd);
         }
     }
@@ -64,7 +71,7 @@ class RenderScene {
         }
 
         for (const [id, obj] of this.pendingAdds) {
-            renderObjects.set(id, obj);
+            this.renderObjects.set(id, obj);
         }
 
         this.pendingAdds.clear();
@@ -74,9 +81,11 @@ class RenderScene {
 
 class Renderer{
     constructor(){
-        this.lastTime;
+        this.lastTime = 0;
         this.startTime;
         this.dt;
+        this.physicsFrame = 0;
+        this.physicsFramerate = 1/15;
         this.activeScene;
         this.canvas = new Map();
         this.ctx = new Map();
@@ -84,35 +93,41 @@ class Renderer{
         this.createCanvas('midground',2);
         this.createCanvas('foreground',3);
         this.createCanvas('interface',4);
-        resize();
+        this.handleResize();
     }
 
     loop(timestamp) {
         // Convert milliseconds to seconds
-        this.dt = (timestamp - lastTime) / 1000;
+        this.dt = (timestamp - this.lastTime) / 1000;
         this.lastTime = timestamp;
         if(this.startTime == null) this.startTime = timestamp;
 
+        // Calculate physics framerate
+        this.physicsFrame += this.dt;
+
         if(this.activeScene != null){
-            this.activeScene.predict(this);
+            if(this.physicsFrame > this.physicsFramerate){
+                this.activeScene.predict(this);
+                this.physicsFrame -= this.physicsFramerate;
+            }
             this.activeScene.update(this);
             this.activeScene.render(this);
         }
-        requestAnimationFrame(this.loop);
     }
 
     createCanvas(name, zlayer){
         const new_canvas = document.createElement('canvas');
-        new_canvas.style.zLayer = zlayer;
+        new_canvas.style.zIndex = zlayer;
+        new_canvas.id = name;
         document.body.appendChild(new_canvas);
         this.canvas.set(name, new_canvas);
         this.ctx.set(name, new_canvas.getContext("2d"));
     }
 
     handleResize(){
-        for(let c of this.canvas){
-            c.width = window.innerWidth;
-            c.height = window.innerHeight;
+        for(const [id, obj] of this.canvas){
+            obj.width = window.innerWidth;
+            obj.height = window.innerHeight;
         }
     }
 }
